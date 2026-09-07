@@ -85,7 +85,7 @@ All Sonoff TX Ultimate variants:
 
 - A Sonoff TX Ultimate device
 - Home Assistant
-- ESPHome **2025.11.0 or later** — older versions will not compile
+- ESPHome **2026.6.0 or later** — older versions will not compile
 - A USB-to-UART adapter for the first flash (see [Flash the firmware](#flash-the-firmware))
 
 The firmware builds on **ESP-IDF**, ESPHome's default framework for the ESP32. Arduino is not
@@ -480,6 +480,40 @@ To find those lines, look near the top of the device's log output right after a 
 ```
 
 ESPHome only prints each line when that option is actually applicable to your hardware.
+
+#### Instant click mode
+
+Upstream's compile-time alternative to the fork's default of *Button - Multi-click delay: `0`*.
+It is **off by default here** and most people should leave it that way — the shipped defaults
+already toggle the relay the instant you lift your finger.
+
+```yaml
+substitutions:
+  instant_click_mode: true   # default: false
+```
+
+The difference is *when* the relay moves. Normally the click fires on **release**; with this on it
+fires on **touch-down**, before you lift. That is marginally faster, but it is a compile-time
+switch — it cannot be changed from Home Assistant, and it gives up more than it sounds:
+
+| Behaviour | Default (off) | Instant click mode |
+| --- | --- | --- |
+| Relay toggles | On release | On touch-down |
+| `double_click` / `multiple_click` events | Available (set *Multi-click delay* above `0`) | Never fired |
+| `long_press` event | Available | Never fired |
+| **Button N** binary sensor | Short pulse on press | On while held |
+| Repeat presses of the *same* button | Counted as multi-click | Ignored for 500 ms |
+
+Two further caveats: a swipe or multi-touch that starts over a button toggles that relay before the
+gesture is recognised, and the swipe and multi-touch guards cannot suppress it (the gesture events
+themselves still reach Home Assistant). The active mode is reported in the boot log by
+`dump_config`.
+
+> [!WARNING]
+> **This disables *Night Mode - Require Hold*.** That guard works by measuring how long a touch
+> lasted, which is only known on release — so a mode that acts on touch-down cannot honour it.
+> With instant click mode on, a brush past the panel at night toggles the light again.
+> See [Require Hold](#require-hold--ignoring-accidental-touches).
 
 ### Events and automation
 

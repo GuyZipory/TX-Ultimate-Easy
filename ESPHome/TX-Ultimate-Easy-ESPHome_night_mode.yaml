@@ -14,6 +14,10 @@
 substitutions:
   night_mode_light_transition_length: 500ms
   night_mode_sync_leds_delay: 20ms
+  # Fade applied to the virtual colour picker. 0s on purpose - see light_night_mode below.
+  # (Upstream's night_mode_light_off_timeout is not carried: this fork turns the ring off
+  # with a 0s transition, so there is no fade-out to wait on.)
+  night_mode_light_default_transition_length: 0s
 
   # Shape of the "your hold registered" cue. Tuning knobs, deliberately not HA entities.
   # The boost is added to the configured night brightness, so the cue stays proportionate
@@ -24,6 +28,8 @@ substitutions:
   TAG_NIGHT_MODE: tx_ultimate_easy.night_mode
 
 esphome:
+  build_flags:
+    - -D TX_ULTIMATE_EASY_NIGHT_MODE
   # MUST stay a list, even with a single entry. Package merging only concatenates when both
   # sides are lists (esphome/config_helpers.py merge_config); a mapping here silently replaces
   # the whole on_boot list in _common.yaml, wiping out the boot ladder.
@@ -36,8 +42,6 @@ esphome:
               lambda: "return sw_night_mode->state;"
             then:
               - script.execute: night_mode_apply
-  build_flags:
-    - -D TX_ULTIMATE_EASY_NIGHT_MODE
 
 globals:
   # ─── LED color/brightness snapshot ─ persists across reboots so the color ───
@@ -123,8 +127,9 @@ light:
     restore_mode: RESTORE_DEFAULT_OFF
     # It drives no hardware, so a fade here buys nothing and costs correctness: with ESPHome's
     # 1s default, current_values lags the target for a full second and the snapshot below would
-    # have to chase it. The visible fade lives on light_night_mode_leds instead.
-    default_transition_length: 0s
+    # have to chase it. The visible fade lives on light_night_mode_leds instead. The substitution
+    # defaults to 0s; do not raise it without re-reading night_mode_sync_leds.
+    default_transition_length: ${night_mode_light_default_transition_length}
 
   # Internal partition that drives the physical strip while Night Mode is active.
   - id: light_night_mode_leds
@@ -411,6 +416,11 @@ switch:
         # is enabled. Split into discrete actions so the turn-off can carry an explicit 0s
         # transition: a bare turn_off() inherits ESPHome's 1s default, which outlives and erases
         # the 500ms indicator repaint show_relay_status is about to start over the same LEDs.
+        #
+        # Upstream solves the same overwrite race differently (2026.8.2, commit 3f23fa6): it keeps
+        # the 500ms fade and parks on a `wait_until light.is_off` before repainting. That is also
+        # correct, but it makes turning night mode off visibly slower. This fork prefers the
+        # instant hand-back, so the 0s transition stays and no wait is needed.
         - lambda: night_mode_apply->stop();  // stop in case we're in the middle of a transition
         - light.turn_off:
             id: light_night_mode_leds
