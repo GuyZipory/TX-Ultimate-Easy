@@ -85,7 +85,7 @@ All Sonoff TX Ultimate variants:
 
 - A Sonoff TX Ultimate device
 - Home Assistant
-- ESPHome **2026.6.0 or later** — older versions will not compile
+- ESPHome **2026.8.0 or later** — older versions will not compile
 - A USB-to-UART adapter for the first flash (see [Flash the firmware](#flash-the-firmware))
 
 The firmware builds on **ESP-IDF**, ESPHome's default framework for the ESP32. Arduino is not

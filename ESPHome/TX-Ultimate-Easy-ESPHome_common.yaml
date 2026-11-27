@@ -82,7 +82,7 @@ esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   comment: TX Ultimate Easy
-  min_version: 2026.6.0
+  min_version: 2026.8.0
   project:
     name: "guyzipory.tx_ultimate_easy"
     version: ${version}
