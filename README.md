@@ -30,6 +30,7 @@ several that fight each other.
 | **Relays** | `relay_N_mode` picks `switch`, `light` or `disabled` per relay. `light` gives you a real `light.` entity from the firmware, so Home Assistant's *show as Light* helper is no longer needed. See [Relays](#relays). |
 | **LED indicators** | One entity per job. `Relay N indicator` sets the colour **and** brightness (the brightness slider used to do nothing). `Relay N indicator area` picks which part of the arc lights up. `LED ring` owns the whole strip while it is on, instead of fighting the indicators. See [LED indicators](#led-indicators). |
 | **Night Mode** | The colour picker is `Night Mode - LED`, filed under *Configuration*. `Night Mode - Require Hold` makes the panel ignore accidental brushes at night, so only a deliberate held touch switches the light. See [Night Mode](#night-mode). |
+| **Events** | Swipe and multi-touch events still carry the old `position` field next to upstream's new ones, so automations keep working. See [Events and automation](#events-and-automation). |
 | **Advanced tuning** | Two optional substitutions free up IRAM on newer ESP32 silicon. See [Advanced tuning](#advanced-tuning). |
 <!-- markdownlint-enable MD013 -->
 
@@ -237,6 +238,7 @@ Add these to the `files:` list alongside the core and standard packages.
 | Package | What it adds |
 | --- | --- |
 | `_addon_ble_proxy.yaml` | Bluetooth proxy wiring |
+| `_cover.yaml` | Two relays drive a motorised cover (blind, shutter, curtain) with an interlock. Needs a 2, 3 or 4-gang panel — see the [Cover docs](docs/cover.md) |
 | `_espnow.yaml` | Peer-to-peer relay control — see the [ESP-NOW docs](docs/espnow.md) |
 | `_hw_leds_individual.yaml` | Per-LED control of the ring, instead of the single `LED ring` entity |
 | `_hw_speaker.yaml` | Basic speaker, as an alternative to `_media_player.yaml` — use one or the other, never both |
@@ -290,6 +292,7 @@ packages:
       # - ESPHome/TX-Ultimate-Easy-ESPHome_hw_speaker.yaml  # Basic speaker
 
       # Add-ons
+      # - ESPHome/TX-Ultimate-Easy-ESPHome_cover.yaml  # Requires 2+ gangs
       # - ESPHome/TX-Ultimate-Easy-ESPHome_espnow.yaml
 ```
 
@@ -318,6 +321,16 @@ Both modes are plain on/off — the relay is a dry contact, so it has no dimming
 regardless of which one you pick. Use `relay_N_mode: light` if you want a `light.` entity; there
 is no need for Home Assistant's *show as Light* (`switch_as_x`) helper, which leaves a second,
 hidden copy of the relay on the device page.
+
+**Pulse time** turns a relay back off by itself, a set number of seconds after it was turned on. It is
+off by default and its entities are hidden. To use it, set the time and, optionally, show the
+**Relay N Pulse Time** number in Home Assistant:
+
+```yaml
+substitutions:
+  relay_1_pulse_time: '30'     # seconds, 0 = disabled (default)
+  pulse_time_internal: false   # default: true (number hidden)
+```
 
 ### LED indicators
 
@@ -383,7 +396,9 @@ to be deliberate.
 
 Turn on **Night Mode - Require Hold**, and while Night Mode is active a touch shorter than
 **Night Mode - Hold Time** is discarded entirely: no relay toggles, no Home Assistant event fires,
-no button sensor updates, and nothing is sent over ESP-NOW. Hold past the threshold and the LED
+no button sensor updates, and nothing is sent over ESP-NOW. The button sensor and a
+[momentary relay](#momentary-relay) turn on once the touch has lasted for the hold time, and
+everything else acts on release as usual. Hold past the threshold and the LED
 ring blips brighter for a moment to confirm the touch registered — then release. The blip is the
 night colour a step brighter, so it stays proportionate to how dim you set the ring; with
 **Night Mode - LED** off it is that same colour at just the boost, so a dark ring gets a soft
@@ -410,7 +425,7 @@ A few things worth knowing:
 
 | Entity | What it controls |
 | --- | --- |
-| **Button N action** | What a press does locally: nothing (leaving the button free for Home Assistant automations) or toggle the matching relay |
+| **Button N action** | What a press does locally: nothing (leaving the button free for Home Assistant automations), toggle the matching relay, toggle it only while Home Assistant is not connected, or drive it as a [momentary relay](#momentary-relay) |
 | **Button - Long-press delay** | How long a press must be held to count as a long-press instead of a click |
 | **Button - Multi-click delay** | The double-click window — and therefore the delay before a relay toggles |
 | **Touch - Event duration** | How long the touch event sensors stay ON in Home Assistant. Does not affect click detection or relay latency |
@@ -418,6 +433,23 @@ A few things worth knowing:
 | **Touch - Swipe gestures** | Enables swipe recognition |
 | **Touch - Vibration feedback** | `Disabled`, `On press`, `On release` or `Always` |
 | **Vibration - Duration** | How long the motor runs per pulse |
+
+Each **Button N** binary sensor is on while the button is touched, and turns off 150 ms after the
+touch ends, so that Home Assistant also sees very short taps.
+
+#### Momentary relay
+
+With **Button N action** set to *Relay N (momentary)*, the relay is on only while the button is
+touched, and turns off on release — for the push-button input of a dimmer, a door bell or a gate.
+
+- It reacts to the touch itself, so a swipe or multi-touch that starts over the button briefly
+  energises the relay.
+- The panel ends every touch after about 5 seconds, even with the finger still down, so that is the
+  longest the relay can be held. If a release is ever missed, it is turned off after 6 seconds.
+- The relay is turned off after a restart, and its pulse time (if set) still applies.
+- Click and long-press events are still sent to Home Assistant.
+- While Night Mode is active with [Require Hold](#require-hold--ignoring-accidental-touches) on, the
+  relay only turns on once the touch has lasted for the hold time.
 
 ### Factory defaults
 
@@ -481,6 +513,18 @@ To find those lines, look near the top of the device's log output right after a 
 
 ESPHome only prints each line when that option is actually applicable to your hardware.
 
+#### LED gamma correction
+
+All LED lights use ESPHome's default gamma correction of `2.8`. Since ESPHome 2026.9.0 a colour
+channel that is not zero is never rounded down to off, so a very dim mixed colour can shift: a dim
+orange may look yellow. Lowering the gamma keeps more colour resolution at low brightness, and makes
+low levels look brighter:
+
+```yaml
+substitutions:
+  LIGHT_GAMMA_CORRECT: 2.0   # default: 2.8
+```
+
 #### Instant click mode
 
 Upstream's compile-time alternative to the fork's default of *Button - Multi-click delay: `0`*.
@@ -501,7 +545,6 @@ switch — it cannot be changed from Home Assistant, and it gives up more than i
 | Relay toggles | On release | On touch-down |
 | `double_click` / `multiple_click` events | Available (set *Multi-click delay* above `0`) | Never fired |
 | `long_press` event | Available | Never fired |
-| **Button N** binary sensor | Short pulse on press | On while held |
 | Repeat presses of the *same* button | Counted as multi-click | Ignored for 500 ms |
 
 Two further caveats: a swipe or multi-touch that starts over a button toggles that relay before the
@@ -523,6 +566,11 @@ action. Automation itself is left entirely to Home Assistant; this firmware focu
 the device properly.
 
 Payload schema and example automations are in the **[Events docs](docs/events.md)**.
+
+Swipe events carry `swipe-from` and `swipe-to` (and the matching buttons). Upstream dropped the old
+`position` field from swipe and multi-touch events; this fork still sends it, with the same values as
+before, so existing automations keep working. It was never a real position — use the new fields for
+anything new.
 
 ## Contributing
 

@@ -130,10 +130,13 @@ light:
     # have to chase it. The visible fade lives on light_night_mode_leds instead. The substitution
     # defaults to 0s; do not raise it without re-reading night_mode_sync_leds.
     default_transition_length: ${night_mode_light_default_transition_length}
+    # No effect on the LEDs; shares the LED gamma table to avoid a second one in flash.
+    gamma_correct: ${LIGHT_GAMMA_CORRECT}
 
   # Internal partition that drives the physical strip while Night Mode is active.
   - id: light_night_mode_leds
     platform: partition
+    gamma_correct: ${LIGHT_GAMMA_CORRECT}
     internal: true
     restore_mode: RESTORE_DEFAULT_OFF
     segments:
