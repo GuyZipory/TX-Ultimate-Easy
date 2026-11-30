@@ -86,8 +86,23 @@ Below is a detailed description of the keys used:
 
 #### `position`
 
-- **Description**: An integer from 1 to 10 indicating the touch position (available on all touch events).
+- **Description**: An integer from 1 to 10 indicating the touch position (used with `type: button`).
 - **Example**: `position: 3`
+- **Legacy**: `swipe` and `multi_touch` events also carry a `position`, kept only so that existing automations
+  keep working. It is not a position: for a swipe it is `0` to `3` (`0` unless channels 9 or 10 were crossed), and for
+  a multi-touch it is always `11`. Use `swipe-from` and `swipe-to` instead.
+
+#### `swipe-from` and `swipe-to`
+
+- **Description**: Integers from 1 to 10 indicating the touch channel where the swipe started and ended
+  (used with `type: swipe`). `0` means the channel could not be determined.
+- **Example**: `swipe-from: 8`, `swipe-to: 3`
+
+#### `swipe-from-button` and `swipe-to-button`
+
+- **Description**: The buttons corresponding to `swipe-from` and `swipe-to`, from 1 to the number of gangs
+  (used with `type: swipe`). `0` means the button could not be determined.
+- **Example**: `swipe-from-button: 2`, `swipe-to-button: 1`
 
 ### Supported Event Types
 
@@ -154,7 +169,11 @@ Below is a detailed description of the keys used:
     type: swipe
     action: left
     swipe-direction: left
-    position: 3
+    swipe-from: 8
+    swipe-to: 3
+    swipe-from-button: 2
+    swipe-to-button: 1
+    position: 0  # Legacy, not a position
 ```
 
 ```yaml
@@ -166,7 +185,11 @@ Below is a detailed description of the keys used:
     type: swipe
     action: up
     swipe-direction: up
-    position: 3
+    swipe-from: 8
+    swipe-to: 3
+    swipe-from-button: 2
+    swipe-to-button: 1
+    position: 0  # Legacy, not a position
 ```
 
 ##### Multi-Touch Event
@@ -179,7 +202,7 @@ Below is a detailed description of the keys used:
     domain: touch
     type: multi_touch
     action: release
-    position: 3
+    position: 11  # Legacy, not a position
 ```
 
 ### Integration in Automations
@@ -225,7 +248,6 @@ trigger:
       type: swipe
       action: left
       swipe-direction: left
-      position: 3
 action:
   - service: script.activate_scene
     target:
